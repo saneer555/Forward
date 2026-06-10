@@ -63,7 +63,8 @@ public class DocumentStateService {
         DocumentProcessingState state = stateRepo.findById(stateId)
                 .orElseThrow(() -> new IllegalArgumentException("State not found: " + stateId));
 
-        transitionService.validateTransition(state.getCurrentStep(), nextStep);
+        ProcessingStep oldStep = state.getCurrentStep();
+        transitionService.validateTransition(oldStep, nextStep);
 
         state.setCurrentStep(nextStep);
         if (extractedData != null) {
@@ -80,7 +81,8 @@ public class DocumentStateService {
 
         try {
             DocumentProcessingState saved = stateRepo.save(state);
-            log.info("State {} advanced: {} → {}", stateId, state.getCurrentStep(), nextStep);
+            long durationMs = Instant.now().toEpochMilli() - state.getUpdatedAt().toEpochMilli();
+            log.info("State {} advanced: {} → {} (duration: {}ms)", stateId, oldStep, nextStep, durationMs);
             return saved;
         } catch (ObjectOptimisticLockingFailureException e) {
             log.warn("Optimistic lock conflict on state {}. Another worker updated it.", stateId);

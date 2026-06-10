@@ -14,6 +14,7 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.slf4j.MDC;
 
 import java.io.IOException;
 import java.util.List;
@@ -61,6 +62,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 // Store userId for audit logging
                 request.setAttribute("userId", userId);
                 request.setAttribute("tenantId", tenantId);
+
+                MDC.put("tenantId", tenantId.toString());
+                MDC.put("userId", userId.toString());
             }
         } catch (Exception e) {
             log.error("Could not set user authentication in security context", e);
@@ -71,6 +75,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         } finally {
             // CRITICAL: Always clear tenant context after request
             TenantContext.clear();
+            MDC.clear();
         }
     }
 
