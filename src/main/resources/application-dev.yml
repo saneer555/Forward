@@ -1,0 +1,132 @@
+# =============================================
+# ForwardOS — Dev Profile (H2 in-memory)
+# All secrets below are safe placeholder values
+# for local development only. Never use these
+# values in production.
+# =============================================
+
+spring:
+  # --- H2 In-Memory Datasource ---
+  datasource:
+    url: jdbc:h2:mem:forwardosdev;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;NON_KEYWORDS=USER
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+
+  # --- JPA ---
+  jpa:
+    hibernate:
+      ddl-auto: create-drop   # Drop and recreate schema on restart; Flyway runs after
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+  # --- Flyway ---
+  # Use only common + dev migrations; prod RLS migrations are NOT applied in dev
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/common,classpath:db/migration/dev
+    baseline-on-migrate: true
+    out-of-order: false
+    validate-on-migrate: false   # Relax validation in dev to allow iterative changes
+
+  # --- H2 Web Console ---
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+      settings:
+        web-allow-others: false  # Only localhost
+
+  # --- RabbitMQ — localhost defaults (matches docker-compose.yml) ---
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:forwardos}
+    password: ${RABBITMQ_PASS:forwardos-secret}
+    virtual-host: /
+    listener:
+      simple:
+        prefetch: 1              # Single-threaded in dev for easier debugging
+        default-requeue-rejected: false
+
+  # --- Cache: simple in-memory (no Redis needed in dev) ---
+  cache:
+    type: simple
+
+  # --- Thymeleaf ---
+  thymeleaf:
+    cache: false
+
+# --- Dev-friendly server config ---
+server:
+  port: 8080
+  error:
+    include-message: always
+    include-binding-errors: always
+    include-stacktrace: always   # Show full stack traces in dev error responses
+
+# --- Actuator: expose all endpoints in dev ---
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,env,loggers,beans,mappings
+  endpoint:
+    health:
+      show-details: always
+    env:
+      show-values: always
+
+# --- App-level dev-safe defaults ---
+# These override or supplement base application.yml values.
+# None of these values should ever be used in production.
+app:
+  jwt:
+    # Dev-safe secret — at least 32 chars as required by JwtTokenProvider.
+    # Overrides the base application.yml default for clarity.
+    secret: ${JWT_SECRET:forwardos-dev-secret-key-minimum-32-characters}
+    expiration-ms: 86400000   # 24 hours
+
+  storage:
+    upload-dir: ${UPLOAD_DIR:./uploads}
+
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+
+  # OpenAI — empty key disables real API calls; workers use stub/fallback in dev.
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+
+  # Backblaze B2 — empty key triggers local filesystem fallback (see B2StorageService).
+  b2:
+    key-id: ${B2_APPLICATION_KEY_ID:}
+    app-key: ${B2_APPLICATION_KEY:}
+    bucket: ${B2_BUCKET_NAME:forwardos-documents}
+
+  # Stripe — empty key disables Stripe; webhook controller skips signature verification.
+  stripe:
+    secret-key: ${STRIPE_SECRET_KEY:}
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+    # Stripe price IDs for dev/test — use Stripe test-mode price IDs if needed.
+    starter-price-id: ${STRIPE_STARTER_PRICE_ID:price_starter_dev}
+    growth-price-id: ${STRIPE_GROWTH_PRICE_ID:price_growth_dev}
+    enterprise-price-id: ${STRIPE_ENTERPRISE_PRICE_ID:price_enterprise_dev}
+
+  # Inbox encryption — 32-char dev key for AES-256-GCM.
+  # MUST be exactly 32 characters for the cipher to initialise correctly.
+  inbox:
+    encryption-key: ${INBOX_ENCRYPTION_KEY:ForwardOS-Dev-Key-32Characters!!}
+
+# --- Logging: verbose in dev (human-readable console via logback-spring.xml) ---
+logging:
+  level:
+    root: INFO
+    com.forwardos: DEBUG
+    org.springframework.security: DEBUG      # Auth decisions visible in dev
+    org.springframework.amqp: DEBUG          # RabbitMQ message flow
+    org.springframework.web: DEBUG           # Request mapping and HTTP details
+    org.hibernate.SQL: DEBUG                 # Log every SQL statement
+    org.hibernate.type.descriptor.sql: TRACE # Log SQL bind parameters
+    org.flywaydb: DEBUG                      # Migration execution details
+    com.zaxxer.hikari: DEBUG                 # Connection pool events
