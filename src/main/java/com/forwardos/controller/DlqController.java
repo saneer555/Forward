@@ -3,6 +3,8 @@ package com.forwardos.controller;
 import com.forwardos.domain.DocumentProcessingState;
 import com.forwardos.domain.enums.ProcessingStep;
 import com.forwardos.orchestrator.DocumentStateService;
+import com.forwardos.orchestrator.OrchestrationEventPublisher;
+import com.forwardos.worker.WorkerQueueConfig;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -21,36 +23,41 @@ public class DlqController {
 
     private final AmqpAdmin amqpAdmin;
     private final DocumentStateService stateService;
-    private final RabbitTemplate rabbitTemplate;
+    private final OrchestrationEventPublisher eventPublisher;
 
-    private static final String DLQ_NAME = "document-processing-dlq";
-    private static final String MAIN_EXCHANGE = "document-processing-exchange";
-    private static final String OCR_ROUTING_KEY = "document.uploaded";
-
-    public DlqController(AmqpAdmin amqpAdmin, DocumentStateService stateService, RabbitTemplate rabbitTemplate) {
+    public DlqController(AmqpAdmin amqpAdmin,
+                        DocumentStateService stateService,
+                        OrchestrationEventPublisher eventPublisher) {
         this.amqpAdmin = amqpAdmin;
         this.stateService = stateService;
-        this.rabbitTemplate = rabbitTemplate;
+        this.eventPublisher = eventPublisher;
     }
 
     @GetMapping("/count")
     public ResponseEntity<Map<String, Object>> getDlqCount() {
-        Properties props = amqpAdmin.getQueueProperties(DLQ_NAME);
+        Properties props = amqpAdmin.getQueueProperties(WorkerQueueConfig.DLQ_NAME);
         int count = props != null ? (Integer) props.get(RabbitAdmin.QUEUE_MESSAGE_COUNT) : 0;
         return ResponseEntity.ok(Map.of("count", count));
     }
 
     @PostMapping("/requeue/{stateId}")
-    public ResponseEntity<?> requeueMessage(@PathVariable UUID stateId) {
-        // Implement requeue: reset state to UPLOADED, re-publish to forwardos.ocr
+    public ResponseEntity<?> requeueMessage(@PathVariable Long stateId) {
         DocumentProcessingState state = stateService.findById(stateId)
                 .orElseThrow(() -> new IllegalArgumentException("State not found"));
 
-        state.setCurrentStep(ProcessingStep.UPLOADED);
-        stateService.save(state);
+        if (state.getCurrentStep() != ProcessingStep.FAILED) {
+            return ResponseEntity.badRequest().body(
+                Map.of("error", "Can only requeue FAILED documents. Current step: " + state.getCurrentStep()));
+        }
 
-        rabbitTemplate.convertAndSend(MAIN_EXCHANGE, OCR_ROUTING_KEY, state.getId().toString());
+        // Reset to UPLOADED and re-publish OCR task
+        DocumentProcessingState reset = stateService.advanceStep(stateId, ProcessingStep.UPLOADED, null, null);
+        eventPublisher.publishNextStep(reset.getId(), ProcessingStep.OCR);
 
-        return ResponseEntity.ok(Map.of("message", "Requeued state " + stateId + " successfully"));
+        return ResponseEntity.ok(Map.of(
+            "message", "Requeued state " + stateId + " successfully",
+            "stateId", stateId,
+            "currentStep", ProcessingStep.OCR
+        ));
     }
 }

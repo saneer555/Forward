@@ -33,7 +33,7 @@ public class AnalyticsController {
         UUID tenantId = TenantContext.requireCurrentTenant();
         Tenant tenant = tenantRepository.findById(tenantId).orElseThrow();
         
-        long totalProcessed = analyticsDailyRepository.count(); // RLS restricts to tenant
+        long totalProcessed = analyticsDailyRepository.countByTenantId(tenantId);
         int limit = getMonthlyLimit(tenant.getTier());
         boolean warning = false;
         
@@ -50,7 +50,8 @@ public class AnalyticsController {
 
     @GetMapping("/daily")
     public ResponseEntity<List<AnalyticsDaily>> getDaily() {
-        return ResponseEntity.ok(analyticsDailyRepository.findAll());
+        UUID tenantId = TenantContext.requireCurrentTenant();
+        return ResponseEntity.ok(analyticsDailyRepository.findByTenantIdOrderByDateDesc(tenantId));
     }
 
     private int getMonthlyLimit(TenantTier tier) {

@@ -51,6 +51,19 @@ public class StripeWebhookController {
         this.auditLogRepo = auditLogRepo;
     }
 
+    @GetMapping("/current-plan")
+    public ResponseEntity<Map<String, Object>> getCurrentPlan() {
+        UUID tenantId = TenantContext.requireCurrentTenant();
+        Tenant tenant = tenantRepo.findById(tenantId)
+                .orElseThrow(() -> new IllegalArgumentException("Tenant not found"));
+
+        return ResponseEntity.ok(Map.of(
+            "tier", tenant.getTier().name(),
+            "stripeCustomerId", tenant.getStripeCustomerId() != null ? tenant.getStripeCustomerId() : "",
+            "stripeSubscriptionId", tenant.getStripeSubscriptionId() != null ? tenant.getStripeSubscriptionId() : ""
+        ));
+    }
+
     @PostMapping(value = "/webhook", consumes = "application/json")
     public ResponseEntity<String> handleWebhook(
             @RequestBody String payload,

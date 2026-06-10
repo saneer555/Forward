@@ -8,13 +8,31 @@ import { FileText, Eye } from 'lucide-react';
 export const Dashboard = () => {
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [pollInterval, setPollInterval] = useState(3000); // Start at 3 seconds
 
   const fetchDocuments = async () => {
     try {
-      const response = await axios.get('/api/documents/all');
+      const response = await axios.get('/api/documents/all?limit=50&offset=0');
+
+      // Check if all documents are in terminal state
+      const allTerminal = response.data.every(doc =>
+        doc.status === 'COMPLETED' || doc.status === 'FAILED'
+      );
+
       setDocuments(response.data);
+
+      // Increase polling interval exponentially if all are terminal (stop after 30s)
+      if (allTerminal) {
+        setPollInterval(prev => Math.min(prev * 1.5, 30000));
+      } else {
+        setPollInterval(3000); // Reset to 3s if new documents are processing
+      }
     } catch (error) {
       console.error('Failed to fetch documents', error);
+      if (error.response?.status === 401 || error.response?.status === 403) {
+        // Redirect to login on auth failure
+        window.location.href = '/login';
+      }
     } finally {
       setLoading(false);
     }
@@ -22,10 +40,10 @@ export const Dashboard = () => {
 
   useEffect(() => {
     fetchDocuments();
-    // Poll every 5 seconds
-    const interval = setInterval(fetchDocuments, 5000);
+    // Poll for updates
+    const interval = setInterval(fetchDocuments, pollInterval);
     return () => clearInterval(interval);
-  }, []);
+  }, [pollInterval]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">

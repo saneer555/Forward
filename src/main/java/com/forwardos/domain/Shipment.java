@@ -43,6 +43,17 @@ public class Shipment {
     @Builder.Default
     private String metadata = "{}";
 
+    @Column(name = "shipper_name", length = 200)
+    private String shipperName;
+
+    @Column(name = "consignee_name", length = 200)
+    private String consigneeName;
+
+    @Column(name = "vessel_name", length = 200)
+    private String vesselName;
+
+    @Column(name = "voyage_no", length = 100)
+    private String voyageNo;
     @Column(name = "created_at")
     @Builder.Default
     private Instant createdAt = Instant.now();

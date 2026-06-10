@@ -27,7 +27,8 @@ public class ShareLinkController {
 
     @GetMapping
     public ResponseEntity<List<ShareLink>> getShareLinks() {
-        return ResponseEntity.ok(shareLinkRepository.findAll()); // Isolation via RLS
+        UUID tenantId = TenantContext.requireCurrentTenant();
+        return ResponseEntity.ok(shareLinkRepository.findByTenantIdOrderByCreatedAtDesc(tenantId));
     }
 
     @PostMapping
@@ -39,9 +40,18 @@ public class ShareLinkController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteShareLink(@PathVariable UUID id) {
-        if (!shareLinkRepository.existsById(id)) {
+        UUID tenantId = TenantContext.requireCurrentTenant();
+
+        var shareLink = shareLinkRepository.findById(id);
+        if (shareLink.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
+
+        // Verify tenant owns this share link
+        if (!shareLink.get().getTenantId().equals(tenantId)) {
+            return ResponseEntity.status(403).build();
+        }
+
         shareLinkRepository.deleteById(id);
         return ResponseEntity.noContent().build();
     }

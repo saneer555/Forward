@@ -1,12 +1,12 @@
 package com.forwardos.ingestion;
 
 import com.forwardos.domain.*;
-import com.forwardos.domain.enums.DocumentType;
-import com.forwardos.domain.enums.ProcessingStep;
 import com.forwardos.orchestrator.DocumentStateService;
+import com.forwardos.orchestrator.OrchestrationEventPublisher;
 import com.forwardos.repository.EmailInboxRepository;
 import com.forwardos.repository.EmailIngestionLogRepository;
 import com.forwardos.repository.DocumentRepository;
+import com.forwardos.repository.TenantRepository;
 import com.forwardos.upload.FileStorageService;
 import com.forwardos.util.EncryptionUtil;
 import jakarta.mail.*;
@@ -31,21 +31,27 @@ public class IMapPollerService {
     private final EmailIngestionLogRepository logRepository;
     private final DocumentStateService stateService;
     private final DocumentRepository documentRepository;
+    private final TenantRepository tenantRepository;
     private final FileStorageService fileStorageService;
     private final EncryptionUtil encryptionUtil;
+    private final OrchestrationEventPublisher eventPublisher;
 
     public IMapPollerService(EmailInboxRepository inboxRepository,
                              EmailIngestionLogRepository logRepository,
                              DocumentStateService stateService,
                              DocumentRepository documentRepository,
+                             TenantRepository tenantRepository,
                              FileStorageService fileStorageService,
-                             EncryptionUtil encryptionUtil) {
+                             EncryptionUtil encryptionUtil,
+                             OrchestrationEventPublisher eventPublisher) {
         this.inboxRepository = inboxRepository;
         this.logRepository = logRepository;
         this.stateService = stateService;
         this.documentRepository = documentRepository;
+        this.tenantRepository = tenantRepository;
         this.fileStorageService = fileStorageService;
         this.encryptionUtil = encryptionUtil;
+        this.eventPublisher = eventPublisher;
     }
 
     @Scheduled(fixedDelay = 300000) // 5 minutes
@@ -100,7 +106,7 @@ public class IMapPollerService {
                 messageId = UUID.randomUUID().toString();
             }
 
-            if (logRepository.findByMessageId(messageId).isPresent()) {
+            if (logRepository.existsByInboxIdAndMessageId(inbox.getId(), messageId)) {
                 log.info("[IMAP] Skipping duplicate message {}", messageId);
                 return;
             }
@@ -120,25 +126,50 @@ public class IMapPollerService {
                 for (int i = 0; i < multipart.getCount(); i++) {
                     BodyPart bodyPart = multipart.getBodyPart(i);
                     if (Part.ATTACHMENT.equalsIgnoreCase(bodyPart.getDisposition()) || bodyPart.getFileName() != null) {
-                        String filename = bodyPart.getFileName();
-                        byte[] bytes = IOUtils.toByteArray(bodyPart.getInputStream());
-                        
-                        Document doc = new Document();
-                        doc.setTenantId(inbox.getTenantId());
-                        doc.setDocType(DocumentType.BILL_OF_LADING);
-                        doc.setOriginalFilename(filename);
-                        doc.setContentType(bodyPart.getContentType());
-                        doc.setStatus("PROCESSING");
-                        documentRepository.save(doc);
+                        try {
+                            String filename = bodyPart.getFileName();
+                            byte[] bytes = IOUtils.toByteArray(bodyPart.getInputStream());
+                            String contentType = bodyPart.getContentType();
 
-                        String fileUrl = fileStorageService.uploadOriginal(inbox.getTenantId(), doc.getId(), filename, bytes, bodyPart.getContentType());
-                        
-                        stateService.createInitialState(inbox.getTenantId(), doc.getId(), null, fileUrl);
-                        attachmentsFound++;
+                            // Get tenant
+                            Tenant tenant = tenantRepository.findById(inbox.getTenantId())
+                                    .orElseThrow(() -> new IllegalStateException("Tenant not found: " + inbox.getTenantId()));
+
+                            // Create document record
+                            Document doc = Document.builder()
+                                    .tenant(tenant)
+                                    .docType("BILL_OF_LADING")
+                                    .originalFilename(filename)
+                                    .fileSize((long) bytes.length)
+                                    .contentType(contentType)
+                                    .build();
+                            doc = documentRepository.save(doc);
+
+                            // Store file to B2/local storage
+                            String fileUrl = fileStorageService.storeOriginalBytes(
+                                    bytes,
+                                    filename,
+                                    inbox.getTenantId(),
+                                    doc.getId(),
+                                    contentType
+                            );
+                            doc.setStoragePath(fileUrl);
+                            documentRepository.save(doc);
+
+                            // Create processing state and publish OCR task
+                            DocumentProcessingState state = stateService.createInitialState(
+                                    inbox.getTenantId(), doc.getId(), fileUrl);
+                            eventPublisher.publishNextStep(state.getId(), com.forwardos.domain.enums.ProcessingStep.OCR);
+
+                            attachmentsFound++;
+                            log.info("[IMAP] Processed attachment: {} for tenantId={}", filename, inbox.getTenantId());
+                        } catch (Exception e) {
+                            log.error("[IMAP] Failed to process attachment: {}", e.getMessage());
+                        }
                     }
                 }
             }
-            ingestionLog.setAttachmentsFound(attachmentsFound);
+            ingestionLog.setAttachmentsCount(attachmentsFound);
             logRepository.save(ingestionLog);
             log.info("[IMAP] Processed message {} with {} attachments", messageId, attachmentsFound);
 
@@ -146,4 +177,7 @@ public class IMapPollerService {
             log.error("[IMAP] Failed to process message: {}", e.getMessage(), e);
         }
     }
+
+    // No adapter class needed anymore; FileStorageService.storeOriginalBytes handles byte uploads
+
 }

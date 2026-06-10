@@ -27,13 +27,16 @@ public class AuthController {
     private final UserRepository userRepo;
     private final JwtTokenProvider jwtTokenProvider;
     private final PasswordEncoder passwordEncoder;
+    private final com.forwardos.config.LocalModeService localModeService;
 
     public AuthController(UserRepository userRepo,
                            JwtTokenProvider jwtTokenProvider,
-                           PasswordEncoder passwordEncoder) {
+                           PasswordEncoder passwordEncoder,
+                           com.forwardos.config.LocalModeService localModeService) {
         this.userRepo = userRepo;
         this.jwtTokenProvider = jwtTokenProvider;
         this.passwordEncoder = passwordEncoder;
+        this.localModeService = localModeService;
     }
 
     /**
@@ -43,6 +46,25 @@ public class AuthController {
     public ResponseEntity<?> login(@RequestBody @Valid LoginRequest request,
                                    HttpServletRequest httpRequest,
                                    HttpServletResponse response) {
+        // Server-side local mode: accept demo credentials without DB lookup
+        if (localModeService.isLocalMode()) {
+            String demoEmail = "demo@gebmaat.local";
+            String demoPass = "password";
+            if (demoEmail.equals(request.email()) && demoPass.equals(request.password())) {
+                java.util.UUID userId = java.util.UUID.randomUUID();
+                java.util.UUID tenantId = java.util.UUID.randomUUID();
+                String token = jwtTokenProvider.generateToken(userId, tenantId, request.email(), "ADMIN");
+                Cookie cookie = new Cookie("jwt_token", token);
+                cookie.setHttpOnly(true);
+                cookie.setPath("/");
+                cookie.setMaxAge(86400);
+                response.addCookie(cookie);
+                return ResponseEntity.ok(new LoginResponse(token, userId, tenantId, request.email(), "ADMIN", "gebmaat (local)"));
+            } else {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Invalid email or password"));
+            }
+        }
+
         User user = userRepo.findByEmail(request.email()).orElse(null);
 
         if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {

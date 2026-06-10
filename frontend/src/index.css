@@ -1,7 +1,64 @@
 @import "tailwindcss";
+/* Load Geist Sans via a CDN copy of fontsource (avoids requiring the package during quick local dev) */
+@import url('https://unpkg.com/@fontsource/geist-sans@4.5.11/index.css');
+
+:root {
+  /* Theme HSL variables */
+  --bg-h: 260; /* hue */
+  --bg-s: 87%;
+  --bg-l: 3%;
+  --fg-h: 40;
+  --fg-s: 6%;
+  --fg-l: 95%;
+  --hero-sub-l: 82%;
+  --bg-color: hsl(var(--bg-h) var(--bg-s) var(--bg-l));
+  --fg-color: hsl(var(--fg-h) var(--fg-s) var(--fg-l));
+  --hero-sub-color: hsl(var(--fg-h) var(--fg-s) var(--hero-sub-l));
+}
+
+html, body, #root {
+  height: 100%;
+}
 
 @layer base {
   body {
-    @apply bg-gray-50 text-gray-900 font-sans;
+    background: var(--bg-color);
+    color: var(--fg-color);
+    font-family: "Geist Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 }
+
+/* Liquid glass utility */
+.liquid-glass {
+  background: rgba(255, 255, 255, 0.01);
+  background-blend-mode: luminosity;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: none;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1);
+  position: relative;
+  overflow: hidden;
+}
+.liquid-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.4px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.15) 20%, rgba(255,255,255,0) 40%, rgba(255,255,255,0) 60%, rgba(255,255,255,0.15) 80%, rgba(255,255,255,0.45) 100%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Marquee animation */
+@keyframes marquee-left {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+/* Utility to ensure hero section overflow visible for the blurred shape */
+.hero-overflow-visible { overflow: visible; }

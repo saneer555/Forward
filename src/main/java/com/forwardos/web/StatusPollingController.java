@@ -43,10 +43,24 @@ public class StatusPollingController {
 
     /**
      * Get all documents with status (for dashboard refresh).
+     * Supports pagination via query parameters.
      */
     @GetMapping("/all")
-    public ResponseEntity<List<DocumentStatusDto>> getAllDocuments() {
-        return ResponseEntity.ok(documentService.getDocumentsWithStatus());
+    public ResponseEntity<List<DocumentStatusDto>> getAllDocuments(
+            @RequestParam(name = "limit", defaultValue = "50") int limit,
+            @RequestParam(name = "offset", defaultValue = "0") int offset) {
+
+        // Enforce reasonable limits
+        limit = Math.min(Math.max(limit, 1), 100);
+        offset = Math.max(offset, 0);
+
+        List<DocumentStatusDto> allDocs = documentService.getDocumentsWithStatus();
+
+        // Simple pagination
+        int start = Math.min(offset, allDocs.size());
+        int end = Math.min(start + limit, allDocs.size());
+
+        return ResponseEntity.ok(allDocs.subList(start, end));
     }
 
     /**

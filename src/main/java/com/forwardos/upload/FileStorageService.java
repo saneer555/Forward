@@ -65,6 +65,25 @@ public class FileStorageService {
     }
 
     /**
+     * Store bytes directly as an original file. Used by email ingestion and other byte-based flows.
+     */
+    public String storeOriginalBytes(byte[] bytes, String originalFilename, UUID tenantId, UUID documentId, String contentType) throws IOException {
+        String safeName = originalFilename == null || originalFilename.isBlank() ? UUID.randomUUID().toString() : FilenameUtils.getName(originalFilename);
+
+        if (b2.isB2Enabled()) {
+            String key = B2StorageService.originalKey(tenantId, documentId, safeName);
+            return b2.upload(key, bytes, contentType);
+        } else {
+            Path tenantDir = uploadDir.resolve(tenantId.toString()).resolve("originals").resolve(documentId.toString());
+            Files.createDirectories(tenantDir);
+            Path target = tenantDir.resolve(safeName);
+            Files.write(target, bytes);
+            log.info("Stored locally: {}", target);
+            return target.toString();
+        }
+    }
+
+    /**
      * Legacy method kept for backward compatibility.
      */
     public String store(MultipartFile file, UUID tenantId) throws IOException {

@@ -9,6 +9,7 @@ const AuthContext = createContext(null);
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  // No client-side local mode: authentication always performed via backend
 
   useEffect(() => {
     // Check if user info is stored in localStorage

@@ -3,6 +3,7 @@ package com.forwardos.controller;
 import com.forwardos.domain.Shipment;
 import com.forwardos.repository.DocumentRepository;
 import com.forwardos.repository.ShipmentRepository;
+import com.forwardos.repository.TenantRepository;
 import com.forwardos.security.TenantContext;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -18,18 +19,21 @@ public class ShipmentController {
 
     private final ShipmentRepository shipmentRepository;
     private final DocumentRepository documentRepository;
+    private final TenantRepository tenantRepository;
 
     public ShipmentController(ShipmentRepository shipmentRepository,
-                              DocumentRepository documentRepository) {
+                              DocumentRepository documentRepository,
+                              TenantRepository tenantRepository) {
         this.shipmentRepository = shipmentRepository;
         this.documentRepository = documentRepository;
+        this.tenantRepository = tenantRepository;
     }
 
     @GetMapping
     public ResponseEntity<List<ShipmentDto>> getShipments() {
         UUID tenantId = TenantContext.requireCurrentTenant();
-        List<Shipment> shipments = shipmentRepository.findByTenantIdOrderByCreatedAtDesc(tenantId);
-        
+        List<Shipment> shipments = shipmentRepository.findByTenant_IdOrderByCreatedAtDesc(tenantId);
+
         List<ShipmentDto> dtos = shipments.stream().map(shipment -> {
             long count = documentRepository.countByShipmentId(shipment.getId());
             return new ShipmentDto(shipment, count);
@@ -51,13 +55,14 @@ public class ShipmentController {
         UUID tenantId = TenantContext.requireCurrentTenant();
         
         if (req.referenceNo() != null && !req.referenceNo().isBlank()) {
-            if (shipmentRepository.findByTenantIdAndReferenceNo(tenantId, req.referenceNo()).isPresent()) {
+            if (shipmentRepository.findByTenant_IdAndReferenceNo(tenantId, req.referenceNo()).isPresent()) {
                 return ResponseEntity.badRequest().body(Map.of("error", "Reference number must be unique per tenant"));
             }
         }
 
         Shipment shipment = Shipment.builder()
-                .tenantId(tenantId)
+                // set a reference to the existing Tenant to avoid loading it fully
+                .tenant(tenantRepository.getReferenceById(tenantId))
                 .referenceNo(req.referenceNo())
                 .status(req.status() != null ? req.status() : "CREATED")
                 .shipperName(req.shipperName())
@@ -78,7 +83,7 @@ public class ShipmentController {
 
         return shipmentRepository.findById(id).map(shipment -> {
             if (req.referenceNo() != null && !req.referenceNo().equals(shipment.getReferenceNo())) {
-                if (shipmentRepository.findByTenantIdAndReferenceNo(tenantId, req.referenceNo()).isPresent()) {
+                if (shipmentRepository.findByTenant_IdAndReferenceNo(tenantId, req.referenceNo()).isPresent()) {
                     return ResponseEntity.badRequest().body(Map.of("error", "Reference number must be unique per tenant"));
                 }
                 shipment.setReferenceNo(req.referenceNo());

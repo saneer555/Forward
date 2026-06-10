@@ -9,9 +9,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface ShipmentRepository extends JpaRepository<Shipment, UUID> {
+public interface ShipmentRepository extends JpaRepository<Shipment, UUID> { // Navigate into the Tenant relation's id property. Use underscore to clearly separate property path.
+    List<Shipment> findByTenant_IdOrderByCreatedAtDesc(UUID tenantId);
 
-    List<Shipment> findByTenantIdOrderByCreatedAtDesc(UUID tenantId);
-
-    Optional<Shipment> findByTenantIdAndReferenceNo(UUID tenantId, String referenceNo);
+    Optional<Shipment> findByTenant_IdAndReferenceNo(UUID tenantId, String referenceNo);
 }

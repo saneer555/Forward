@@ -13,6 +13,10 @@ import java.util.UUID;
 public interface AnalyticsDailyRepository extends JpaRepository<AnalyticsDaily, UUID> {
     List<AnalyticsDaily> findByTenantIdAndDateBetweenOrderByDateAsc(UUID tenantId, LocalDate start, LocalDate end);
     Optional<AnalyticsDaily> findByTenantIdAndDate(UUID tenantId, LocalDate date);
+    List<AnalyticsDaily> findByTenantIdOrderByDateDesc(UUID tenantId);
+
+    @Query("SELECT COUNT(a) FROM AnalyticsDaily a WHERE a.tenantId = :tenantId")
+    long countByTenantId(UUID tenantId);
 
     @Query("SELECT COALESCE(SUM(a.documentsProcessed), 0) FROM AnalyticsDaily a " +
            "WHERE a.tenantId = :tenantId AND a.date >= :start AND a.date <= :end")

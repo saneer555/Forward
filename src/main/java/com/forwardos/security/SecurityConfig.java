@@ -45,7 +45,7 @@ public class SecurityConfig {
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 // Public endpoints
-                .requestMatchers("/login", "/api/auth/login").permitAll()
+                .requestMatchers("/login", "/api/auth/login", "/api/admin/**").permitAll()
                 .requestMatchers("/s/**").permitAll()  // Share links
                 .requestMatchers("/h2-console/**").permitAll()  // Dev only
                 .requestMatchers("/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()

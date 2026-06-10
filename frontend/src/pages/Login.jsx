@@ -3,8 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export const Login = () => {
-  const [email, setEmail] = useState('demo@forwardos.com');
-  const [password, setPassword] = useState('demo123');
+  const [email, setEmail] = useState('demo@gebmaat.local');
+  const [password, setPassword] = useState('password');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   
@@ -29,8 +29,8 @@ export const Login = () => {
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-          Sign in to ForwardOS
+        <h2 className="mt-6 text-center text-3xl font-extrabold text-[color:var(--fg-color)]">
+          Sign in to gebmaat
         </h2>
       </div>
 
